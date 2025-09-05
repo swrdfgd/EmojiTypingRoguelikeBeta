@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Emoji Typing — Roguelike Deck Edition</title>
+  <style>
+    :root{
+      --bg:#0f0b10; --panel:#17131d; --ink:#f4efe6; --muted:#c8bda9; --accent:#8b5e3c; --accent-2:#c99b66;
+      --success:#3f7d44; --danger:#b03a2e; --glass:rgba(255,255,255,0.04); --max-width:1120px;
+      --ui:"Inter", system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      --display:"Merriweather", serif;
+      --rarity-common:#c8bda9; --rarity-uncommon:#5acb85; --rarity-rare:#4aa3ff; --rarity-epic:#bf6cff; --rarity-legendary:#ffb83f;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:radial-gradient(1000px 600px at 10% 5%,#1a1423 0%,#0f0b10 60%);color:var(--ink);font-family:var(--ui);display:flex;justify-content:center;padding:20px;}
+    .app{width:100%;max-width:var(--max-width);border:1px solid rgba(255,255,255,.06);border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01))}
+
+    header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;gap:12px;border-bottom:1px solid rgba(255,255,255,.06);background:linear-gradient(90deg,rgba(139,94,60,.08),rgba(201,155,102,.03))}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(180deg,var(--accent-2),var(--accent));display:grid;place-items:center;color:#fff;font-weight:900;font-family:var(--display)}
+    .title{font-weight:800;letter-spacing:.4px}
+    .subtitle{font-size:12px;color:var(--muted)}
+
+    .hud{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .box{padding:8px 12px;border-radius:12px;background:var(--glass);font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px}
+    .btn{background:linear-gradient(180deg,var(--accent-2),var(--accent));color:#fff;border:none;padding:8px 12px;border-radius:12px;cursor:pointer;font-weight:800}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.08);color:var(--ink)}
+    .btn.small{padding:6px 10px;border-radius:10px;font-size:12px}
+
+    main.play{display:flex;gap:16px;padding:16px}
+    .arena{position:relative;flex:1 1 70%;height:66vh;min-height:420px;border-radius:12px;overflow:hidden;background:radial-gradient(600px 300px at 10% 80%,rgba(255,255,255,.04),transparent),linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));border:1px dashed rgba(255,255,255,.06);box-shadow:inset 0 6px 24px rgba(0,0,0,.6)}
+    aside.side{width:340px;max-width:38%;display:flex;flex-direction:column;gap:12px}
+    .panel{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px}
+
+    .target{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform 120ms linear;filter:drop-shadow(0 8px 12px rgba(0,0,0,.6));will-change:transform,left,top;user-select:none}
+    .target.locked{transform:translate(-50%,-50%) scale(1.06);z-index:2;filter:drop-shadow(0 16px 28px rgba(201,155,102,.16))}
+    .emoji{font-size:36px;width:60px;height:60px;display:grid;place-items:center;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}
+    .rarity-ring{position:absolute;margin-top:-4px;font-size:11px;opacity:.8}
+    .word{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.04);font-weight:800;font-size:14px;display:flex;gap:6px}
+    .word .done{color:var(--success)} .word .remain{opacity:.8;color:var(--muted)}
+
+    .target.ready .emoji{animation:pop 360ms ease}
+    @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.16)}100%{transform:scale(1)}}
+    .fade-out{animation:disappear .36s ease forwards}
+    @keyframes disappear{to{transform:translate(-50%,-120%) scale(.4) rotate(12deg);opacity:0}}
+    .nudge{animation:nudge 180ms ease} @keyframes nudge{50%{transform:translateX(-8px)}}
+    .particle{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);opacity:.95;pointer-events:none}
+
+    /* Generic overlay (used for in-arena overlays). Keep subtle for starter view */
+    .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+    .overlay > .card{pointer-events:auto} /* make card clickable */
+
+    /* Modal overlay for non-transparent dialogs (How to Play / Deck / Picks) */
+    .modal-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.65);z-index:9999}
+    .card{pointer-events:auto;background:linear-gradient(180deg,rgba(18,14,18,1),rgba(25,20,22,1));border-radius:14px;padding:16px;border:1px solid rgba(255,255,255,.06);box-shadow:0 28px 80px rgba(0,0,0,.6)}
+
+    .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px}
+    .choice{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px;cursor:pointer;transition:transform .12s, box-shadow .12s;display:flex;flex-direction:column;gap:8px}
+    .choice:hover{transform:translateY(-6px);box-shadow:0 12px 30px rgba(0,0,0,.5)}
+    .choice .name{font-weight:900}
+    .choice .desc{font-size:12px;color:var(--muted)}
+    .pill{display:inline-flex;gap:6px;align-items:center;padding:4px 8px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+
+    .rarity.common{color:var(--rarity-common)}
+    .rarity.uncommon{color:var(--rarity-uncommon)}
+    .rarity.rare{color:var(--rarity-rare)}
+    .rarity.epic{color:var(--rarity-epic)}
+    .rarity.legendary{color:var(--rarity-legendary)}
+
+    .decklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+    .deckitem{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:8px}
+
+    .tag{font-size:10px;opacity:.8;padding:2px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.14)}
+
+    /* Starter card tweaks (more compact, neat) */
+    .choice .decklist{grid-template-columns:repeat(3,1fr);gap:6px}
+    .choice .deckitem{padding:6px;border-radius:8px}
+
+    @media (max-width:900px){main.play{flex-direction:column}aside.side{width:100%;max-width:100%}.choices{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="brand">
+        <div class="logo">R</div>
+        <div>
+          <div class="title">Emoji Typing — Roguelike Deck</div>
+          <div class="subtitle">Type the word before the emoji escapes. Build a deck. Forge synergies.</div>
+        </div>
+      </div>
+      <div class="hud">
+        <div class="box">Score: <span id="score">0</span></div>
+        <div class="box">Level: <span id="levelDisplay">1</span></div>
+        <div class="box">Lives: <span id="livesDisplay">❤️❤️❤️</span></div>
+        <div class="box">Target: <span id="targetScore">100</span></div>
+        <div class="box">Deck: <span id="deckCount">0</span></div>
+        <button id="btnViewDeck" class="btn small">View Deck</button>
+        <button id="btnRestart" class="btn ghost small">Restart</button>
+      </div>
+    </header>
+
+    <main class="play">
+      <section class="arena" id="arena" tabindex="0" aria-label="Game arena">
+        <!-- Starter overlay: use subtle overlay inside arena -->
+        <div class="overlay" id="overlay" style="display:flex">
+          <div class="card" style="width:720px;max-width:92vw">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+              <div>
+                <h2 style="margin:0 0 8px 0">Choose a Starter Deck</h2>
+                <div style="color:var(--muted);font-size:14px">Pick one theme. Each deck comes with unique synergies.</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <!-- made button more visible so it's not missed -->
+                <button class="btn" id="btnHow">How to Play</button>
+              </div>
+            </div>
+
+            <div class="choices" id="starterChoices"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+              <div style="color:var(--muted);font-size:13px;align-self:center">Tip: Choose a balanced starter to learn synergies.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="panel">
+          <div style="font-weight:900;margin-bottom:6px">Current Target</div>
+          <div id="activeWord" style="font-size:16px;color:var(--accent)">—</div>
+          <div style="font-size:13px;color:var(--muted);margin-top:8px">Word length: <span id="activeLen">0</span></div>
+          <div style="margin-top:10px;font-size:12px;color:var(--muted)">Tip: Space to claim after finishing.</div>
+        </div>
+        <div class="panel">
+          <div style="font-weight:900;margin-bottom:6px">Synergy Hints</div>
+          <div id="synergyHint" style="font-size:13px;color:var(--muted)">Some emojis empower others. Build around an element or RPS trio for bonuses.</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+  // ===== Utilities =====
+  const rand = (a,b)=>Math.random()*(b-a)+a;
+  const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+  const uid = ()=>Math.random().toString(36).slice(2,9);
+  const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+  // ===== Core Data =====
+  const RARITY = { common:1, uncommon:0.6, rare:0.3, epic:0.12, legendary:0.05 };
+  const RARITY_ORDER = ['common','uncommon','rare','epic','legendary'];
+
+  const WORDS = {
+    animals:['cat','mouse','dog','panda','lion','bear','bird','fox'],
+    nature:['sun','moon','star','tree','flower','cloud','rain','wind','earth','fire','water'],
+    rps:['paper','rock','scissors'],
+    misc:['light','dark','bolt','snow','storm','wave','leaf']
+  };
+
+  const CATALOG = {
+    heart:{emoji:'💖',name:'Heart',rarity:'uncommon',tags:['heal'],effect:'+1 life on destroy (max 3).',onDestroy:(ctx,t)=>{ctx.lives=clamp(ctx.lives+1,0,3);ctx.flashMsg('+1 ❤️');}},
+    clover:{emoji:'🍀',name:'Clover',rarity:'rare',tags:['luck'],effect:'Increases chance for rarer picks.',onDestroy:(ctx)=>{ctx.rarityBoost+=0.15;ctx.flashMsg('Luck up!');}},
+    coin:{emoji:'🪙',name:'Coin',rarity:'common',tags:['score'],effect:'+10 bonus points.',onDestroy:(ctx)=>{ctx.addScore(10);}},
+    fire:{emoji:'🔥',name:'Fire',rarity:'common',type:'fire',tags:['combo','element'],effect:'Typing 🔥 consecutively stacks +5 points.',onDestroy:(ctx,t)=>{if(ctx.lastType==='fire') ctx.fireStreak++; else ctx.fireStreak=1; ctx.addScore(5*ctx.fireStreak); ctx.lastType='fire';}},
+    water:{emoji:'💧',name:'Water',rarity:'common',type:'water',tags:['element'],effect:'Strong vs Fire; weak to Electric.',onDestroy:(ctx)=>{ctx.lastType='water';}},
+    electric:{emoji:'⚡',name:'Electric',rarity:'uncommon',type:'electric',tags:['chain','element'],effect:'Zaps one Water/Tree nearby.',onDestroy:(ctx)=>{ctx.zapByType(['water','tree']);ctx.lastType='electric';}},
+    tree:{emoji:'🌳',name:'Wood',rarity:'common',type:'tree',tags:['element'],effect:'Weak to Fire; strong vs Electric.',onDestroy:(ctx)=>{ctx.lastType='tree';}},
+    air:{emoji:'💨',name:'Air',rarity:'uncommon',type:'air',tags:['element'],effect:'Cycle mechanics.',onDestroy:(ctx)=>{ctx.lastType='air';}},
+    wind:{emoji:'🌬️',name:'Wind',rarity:'uncommon',type:'wind',tags:['element'],effect:'Beats Electric cycle.',onDestroy:(ctx)=>{ctx.lastType='wind';}},
+    earth:{emoji:'⛰️',name:'Earth',rarity:'uncommon',type:'earth',tags:['element'],effect:'Sturdy.',onDestroy:(ctx)=>{ctx.lastType='earth';}},
+    light:{emoji:'☀️',name:'Light',rarity:'rare',type:'light',tags:['slayer'],effect:'Destroys Dark on board (no extra score).',onDestroy:(ctx)=>ctx.destroyType('dark')},
+    dark:{emoji:'🌚',name:'Dark',rarity:'rare',type:'dark',tags:['slayer'],effect:'Destroys Light on board (no extra score).',onDestroy:(ctx)=>ctx.destroyType('light')},
+    paper:{emoji:'📄',name:'Paper',rarity:'common',type:'paper',tags:['rps'],effect:'Beats Rock.',onDestroy:(ctx)=>ctx.destroyType('rock')},
+    rock:{emoji:'🪨',name:'Rock',rarity:'common',type:'rock',tags:['rps'],effect:'Beats Scissors.',onDestroy:(ctx)=>ctx.destroyType('scissors')},
+    scissors:{emoji:'✂️',name:'Scissors',rarity:'common',type:'scissors',tags:['rps'],effect:'Beats Paper.',onDestroy:(ctx)=>ctx.destroyType('paper')},
+    cat:{emoji:'🐱',name:'Cat',rarity:'uncommon',type:'cat',tags:['predator'],effect:'Destroys Mouse on board.',onDestroy:(ctx)=>ctx.destroyType('mouse')},
+    mouse:{emoji:'🐭',name:'Mouse',rarity:'common',type:'mouse',tags:['prey'],effect:'Scurries fast (moves quicker).'},
+    snow:{emoji:'❄️',name:'Ice',rarity:'rare',type:'ice',tags:['poke'],effect:'Bonus vs Air/Air.',onDestroy:(ctx)=>{ctx.destroyType('air',0.5)}},
+    potion:{emoji:'🧪',name:'Alchemist',rarity:'epic',tags:['temp'],effect:'Adds 2 random Rare emoji to your deck temporarily (until next target).',onDestroy:(ctx)=>ctx.addTempByRarity('rare',2)},
+    sprout:{emoji:'🌱',name:'Sprout',rarity:'uncommon',type:'tree',tags:['creator'],effect:'10% chance to create another tree when destroyed.',onDestroy:(ctx)=>{if(Math.random()<0.1) ctx.enqueueExtra('tree')}},
+    star:{emoji:'⭐',name:'Star',rarity:'epic',tags:['score'],effect:'Doubles points from next emoji you destroy.',onDestroy:(ctx)=>{ctx.nextDouble=true;ctx.flashMsg('x2 next!')}}
+  };
+
+  const CARD_WORDS = {
+    heart:['heart','love'], clover:['clover','lucky'], coin:['coin','gold'], fire:['fire','flame','ember'], water:['water','wave'], electric:['bolt','shock'], tree:['tree','wood','leaf'], air:['air'], wind:['wind'], earth:['earth','stone'],
+    light:['light','shine'], dark:['dark'], paper:['paper','sheet'], rock:['rock','stone'], scissors:['scissors'], cat:['cat'], mouse:['mouse'], snow:['snow','ice'], potion:['potion','alchemy'], sprout:['sprout','seedling'], star:['star','spark']
+  };
+
+  const TYPE_BEATS = {
+    paper:['rock'], rock:['scissors'], scissors:['paper'],
+    light:['dark'], dark:['light'],
+    fire:['tree','wind'],
+    tree:['electric'],
+    electric:['water'],
+    water:['fire'],
+    air:['fire','earth'],
+    wind:['electric'],
+    earth:['electric'],
+    cat:['mouse'],
+    ice:['air']
+  };
+
+  // ===== Game State =====
+  const state = {
+    running:false,
+    score:0,
+    target:100,
+    lives:3,
+    deck:[],
+    tempDeck:[],
+    drawBag:[],
+    targets:[],
+    activeId:null,
+    fireStreak:0,
+    lastType:null,
+    rarityBoost:0,
+    nextDouble:false,
+    level:1,
+    onScreenClearOnPick:true
+  };
+
+  // ===== DOM =====
+  const arena = document.getElementById('arena');
+  const overlay = document.getElementById('overlay');
+  const starterChoicesEl = document.getElementById('starterChoices');
+  const scoreEl=document.getElementById('score');
+  const livesEl=document.getElementById('livesDisplay');
+  const targetEl=document.getElementById('targetScore');
+  const deckCountEl=document.getElementById('deckCount');
+  const activeWordEl=document.getElementById('activeWord');
+  const activeLenEl=document.getElementById('activeLen');
+  const synergyHint=document.getElementById('synergyHint');
+  const btnDeck=document.getElementById('btnViewDeck');
+  const btnRestart=document.getElementById('btnRestart');
+  const levelDisplay=document.getElementById('levelDisplay');
+  const btnHow=document.getElementById('btnHow');
+
+  // ===== Audio (simple blips) =====
+  const AudioSynth=(function(){
+    let ctx; const ensure=()=>ctx||(ctx=new (window.AudioContext||window.webkitAudioContext)());
+    function beep({f=440,t='sine',dur=.12,a=.1}){const c=ensure();const o=c.createOscillator();const g=c.createGain();o.type=t;o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(0,c.currentTime);g.gain.linearRampToValueAtTime(a,c.currentTime+.01);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+dur);o.start();o.stop(c.currentTime+dur+.02);} 
+    return{spawn:()=>beep({f:420,t:'sine'}),correct:()=>beep({f:620,t:'triangle',dur:.18,a:.14}),wrong:()=>beep({f:180,t:'sawtooth',dur:.22,a:.14}),remove:()=>beep({f:880,t:'sine',dur:.16,a:.16}),pick:()=>beep({f:520,t:'square',dur:.18,a:.16}),level:()=>beep({f:300,t:'square',dur:.28,a:.2})};
+  })();
+
+  // ===== Helpers bound to state (context) =====
+  const ctx = {
+    get lives(){return state.lives}, set lives(v){state.lives=v;updateHUD()},
+    addScore(amount){ if(state.nextDouble){amount*=2; state.nextDouble=false;} state.score+=amount; updateHUD(); },
+    flashMsg(msg){ const d=document.createElement('div'); d.textContent=msg; d.style.position='absolute'; d.style.left='50%'; d.style.top='18px'; d.style.transform='translateX(-50%)'; d.style.background='rgba(0,0,0,.6)'; d.style.padding='6px 10px'; d.style.border='1px solid rgba(255,255,255,.06)'; d.style.borderRadius='999px'; d.style.fontSize='12px'; arena.appendChild(d); setTimeout(()=>d.remove(),900); },
+    destroyType(type,scoreFactor=0){ const list=[...state.targets]; list.forEach(t=>{ if(t.card.type===type){ removeTarget(t, scoreFactor>0 ? (Math.floor(t.word.length*10*scoreFactor)) : 0 ); }}); },
+    zapByType(types){ const list=state.targets.filter(t=>types.includes(t.card.type)); if(list.length){ removeTarget(pick(list), Math.floor(10)); }},
+    addTempByRarity(r, n){ const pool=Object.keys(CATALOG).filter(k=>CATALOG[k].rarity===r); for(let i=0;i<n;i++){ state.tempDeck.push(pick(pool)); } updateHUD(); },
+    enqueueExtra(type){ const id = Object.keys(CATALOG).find(k=>CATALOG[k].type===type); if(id){ state.tempDeck.push(id); updateHUD(); } }
+  };
+
+  Object.keys(CATALOG).forEach(k=>CATALOG[k].id=k);
+
+  const STARTERS = [
+    {name:'Elemental Sparks',desc:'Fire/Water/Electric core. Easy synergies and counters.',cards:['fire','water','electric','coin','coin','tree']},
+    {name:'Light & Shadow',desc:'Control the board with Light/Dark & economy.',cards:['light','dark','coin','clover','paper','rock']},
+    {name:'Critter Chaos',desc:'Cat hunts Mouse; Sprout grows value.',cards:['cat','mouse','sprout','sprout','heart','star']}
+  ];
+
+  // ===== UI Builders =====
+  function rarityPill(r){return `<span class="pill rarity ${r}">${r.toUpperCase()}</span>`}
+  function cardLine(c){return `<div class="deckitem"><div class="emoji">${c.emoji}</div><div style="flex:1"><div style="font-weight:800">${c.name}</div><div style="font-size:12px;color:var(--muted)">${c.effect}</div></div><span class="tag ${c.rarity}">${c.rarity}</span></div>`}
+
+  function showStarters(){
+    overlay.style.display='flex';
+    starterChoicesEl.innerHTML='';
+    STARTERS.forEach((s,idx)=>{
+      const counts={}; s.cards.forEach(id=>counts[id]=(counts[id]||0)+1);
+      const inner = Object.keys(counts).map(id=>`<div class="deckitem" style="padding:6px;border-radius:8px"><div style="flex:1">${CATALOG[id].name} × ${counts[id]}</div></div>`).join('');
+      const el=document.createElement('div'); el.className='choice';
+      el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="name">${s.name}</div><div class="desc">${s.desc}</div></div>${rarityPill('common')}</div><div class="decklist">${inner}</div>`;
+      el.addEventListener('click',()=>{ pickStarter(idx); });
+      starterChoicesEl.appendChild(el);
+    });
+  }
+
+  // Deck modal (non-transparent modal)
+  function showDeck(){
+    const modal=document.createElement('div'); modal.className='modal-overlay';
+    modal.innerHTML=`
+      <div class="card" style="width:560px;max-width:94vw">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <h3 style="margin:0">Your Deck</h3>
+          <button class="btn ghost small" id="closeDeck">Close</button>
+        </div>
+        <div id="deckBody" class="decklist" style="margin-top:12px"></div>
+        <div style="margin-top:12px;font-size:12px;color:var(--muted)">Temporary cards (from 🧪) vanish after you reach the next target.</div>
+      </div>`;
+    document.body.appendChild(modal);
+    const body=modal.querySelector('#deckBody');
+    const counts={}; [...state.deck, ...state.tempDeck].forEach(id=>counts[id]=(counts[id]||0)+1);
+    body.innerHTML=Object.entries(counts).map(([id,n])=>{
+      const c=CATALOG[id]; return `<div class="deckitem"><div class="emoji">${c.emoji}</div><div style="flex:1"><div style="font-weight:800">${c.name}</div><div style="font-size:12px;color:var(--muted)">${c.effect}</div></div><div class="pill ${c.rarity}">× ${n}</div></div>`;
+    }).join('') || '<div style="color:var(--muted)">Empty deck.</div>';
+    modal.querySelector('#closeDeck').onclick=()=>modal.remove();
+  }
+
+  // ===== Game Flow =====
+  function pickStarter(idx){
+    state.deck=[...STARTERS[idx].cards]; state.tempDeck=[]; state.score=0; state.target=100; state.lives=3; state.level=1;
+    updateHUD();
+    overlay.style.display='none'; clearArena(); state.running=true; startLoops(); AudioSynth.level();
+  }
+
+  function updateHUD(){
+    scoreEl.textContent=String(state.score);
+    targetEl.textContent=String(Math.ceil(state.target));
+    deckCountEl.textContent=String(state.deck.length + state.tempDeck.length);
+    livesEl.textContent = '❤️'.repeat(state.lives) + '💔'.repeat(3-state.lives);
+    levelDisplay.textContent = String(state.level);
+  }
+
+  function clearArena(){ state.targets.forEach(t=>t.el.remove()); state.targets=[]; state.activeId=null; activeWordEl.textContent='—'; activeLenEl.textContent='0'; }
+
+  function nextTarget(){
+    // Called when player reaches target: level up, reset score to 0 (as requested), increase target for next level
+    state.level++;
+    AudioSynth.level();
+    // compute next target increase
+    const r = 0.25 + Math.random()*0.55; // 0.25..0.8
+    state.target = Math.ceil(state.target * (1 + r));
+    // reset score progress to 0 (requirement 3)
+    state.score = 0;
+    // clear temp deck and some short-lived state
+    state.tempDeck=[];
+    state.fireStreak=0; state.lastType=null; state.rarityBoost=Math.max(0,state.rarityBoost-0.05);
+    updateHUD();
+    // Offer card choice (pauses game inside)
+    offerCardChoice();
+  }
+
+  function offerCardChoice(){
+    // Pause loops & input while showing picks
+    stopLoops(); state.running=false;
+
+    // Remove all on-screen emojis (no points) as requested
+    clearArena();
+
+    const modal=document.createElement('div'); modal.className='modal-overlay';
+    const picks = rollPicks(3);
+    modal.innerHTML = `<div class="card" style="width:760px;max-width:96vw">
+      <h3 style="margin:0">Choose 1 New Emoji</h3>
+      <div style="font-size:13px;color:var(--muted);margin-top:6px">All current emojis were cleared. Pick wisely.</div>
+      <div class="choices" id="pickChoices" style="margin-top:12px"></div>
+	  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="showDeck()">Show Deck</button></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn ghost" id="skipBtn">Skip</button></div>
+    </div>`;
+    document.body.appendChild(modal);
+    const box=modal.querySelector('#pickChoices');
+    picks.forEach(id=>{
+      const c=CATALOG[id];
+      const el=document.createElement('div'); el.className='choice';
+      el.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><div class="emoji" style="width:44px;height:44px;font-size:26px">${c.emoji}</div><div style="flex:1"><div class="name">${c.name}</div><div class="desc">${c.effect}</div></div>${rarityPill(c.rarity)}</div>`;
+      el.addEventListener('click',()=>{
+        state.deck.push(id);
+        modal.remove();
+        AudioSynth.pick();
+        updateHUD();
+        // resume loops & input
+        state.running=true;
+        startLoops();
+      });
+      box.appendChild(el);
+    });
+    modal.querySelector('#skipBtn').onclick=()=>{ modal.remove(); AudioSynth.pick(); state.running=true; startLoops(); };
+  }
+
+  function rollPicks(n){
+    const out=[]; for(let i=0;i<n;i++){ out.push(weightedRandomCardId()); } return out;
+  }
+  function weightedRandomCardId(){
+    const pool = Object.values(CATALOG);
+    const items = pool.map(c=>{
+      const base = ({common:1,uncommon:0.6,rare:0.32,epic:0.14,legendary:0.05})[c.rarity] || 1;
+      const boosted = base * (1 + state.rarityBoost*(RARITY_ORDER.indexOf(c.rarity)+1));
+      return {id:c.id, w:boosted};
+    });
+    const sum = items.reduce((s,a)=>s+a.w,0); let r=Math.random()*sum; for(const it of items){ if((r-=it.w)<=0) return it.id; }
+    return items[0].id;
+  }
+
+  // ===== Spawning Targets =====
+  function spawnOne(){
+    const rect=arena.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+    const deckPool=[...state.deck, ...state.tempDeck]; if(deckPool.length===0) return;
+    const chosenId = pick(deckPool);
+    const card = CATALOG[chosenId];
+    const words = CARD_WORDS[chosenId]||WORDS.misc; const word = pick(words);
+
+    const id=uid(); const el=document.createElement('div'); el.className='target'; el.dataset.id=id; el.dataset.word=word; el.dataset.progress='0';
+    const emojiDiv=document.createElement('div'); emojiDiv.className='emoji'; emojiDiv.textContent=card.emoji; el.appendChild(emojiDiv);
+    const ring=document.createElement('div'); ring.className='rarity-ring'; ring.innerHTML=rarityPill(card.rarity); el.appendChild(ring);
+    const wordDiv=document.createElement('div'); wordDiv.className='word'; wordDiv.innerHTML = `<span class="done"></span><span class="remain">${word}</span>`; el.appendChild(wordDiv);
+
+    let x=Math.round(rand(60, Math.max(120, rect.width-60))); let y=rect.height + Math.round(rand(20,120));
+    el.style.left=x+'px'; el.style.top=y+'px'; arena.appendChild(el);
+
+    const baseVy = card.id==='mouse'? -rand(80,130) : -rand(50,95);
+    const t={id,el,x,y,vx:rand(-30,30),vy:baseVy,word,progress:0,removing:false,card};
+    state.targets.push(t); AudioSynth.spawn();
+  }
+
+  function refreshTargetText(t){ if(!t||!t.el) return; const done=t.el.querySelector('.done'); const remain=t.el.querySelector('.remain'); done.textContent=t.word.slice(0,t.progress); remain.textContent=t.word.slice(t.progress); if(t.progress>=t.word.length) t.el.classList.add('ready'); else t.el.classList.remove('ready'); }
+
+  function removeTarget(t, bonus=0){ if(!t||t.removing) return; t.removing=true; t.el.classList.add('fade-out'); burstParticles(t.x,t.y); setTimeout(()=>{ try{arena.removeChild(t.el)}catch{} state.targets=state.targets.filter(z=>z.id!==t.id); },360); if(bonus>0){ state.score+=bonus; } AudioSynth.remove(); if(state.activeId===t.id) state.activeId=null; updateHUD(); }
+
+  function burstParticles(x,y){ for(let i=0;i<10;i++){ const p=document.createElement('div'); p.className='particle'; p.style.left=x+'px'; p.style.top=y+'px'; p.style.background=`hsl(${30+Math.round(rand(0,40))},70%,60%)`; arena.appendChild(p); const dx=rand(-120,120), dy=rand(-160,-40), dur=rand(400,900); p.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${dx}px,${dy}px) scale(.4)`,opacity:0}],{duration:dur,easing:'cubic-bezier(.2,.9,.2,1)'}); setTimeout(()=>p.remove(),dur+40);} }
+
+  // Loop
+  let spawnInt=null, raf=null; function startLoops(){ stopLoops(); spawnInt=setInterval(()=>{ if(state.running && state.targets.length<10) spawnOne(); }, 1100); raf=requestAnimationFrame(loop); }
+  function stopLoops(){ if(spawnInt) clearInterval(spawnInt); spawnInt=null; if(raf) cancelAnimationFrame(raf); raf=null; }
+
+  function loop(){ const rect=arena.getBoundingClientRect(); for(let i=state.targets.length-1;i>=0;i--){ const t=state.targets[i]; if(t.removing) continue; t.x += t.vx*0.016; t.y += t.vy*0.016; if(t.x<30){t.x=30; t.vx=-t.vx*0.85+rand(-10,10)} if(t.x>rect.width-30){ t.x=rect.width-30; t.vx=-t.vx*0.85+rand(-10,10)} if(t.y<-80){ try{arena.removeChild(t.el)}catch{} state.targets.splice(i,1); if(state.activeId===t.id) state.activeId=null; state.lives=Math.max(0,state.lives-1); updateHUD(); AudioSynth.wrong(); if(state.lives<=0){ gameOver(); return; } continue; } t.el.style.left=Math.round(t.x)+'px'; t.el.style.top=Math.round(t.y)+'px'; } raf=requestAnimationFrame(loop); }
+
+  function gameOver(){ state.running=false; clearArena(); stopLoops(); const modal=document.createElement('div'); modal.className='modal-overlay'; modal.innerHTML=`<div class="card" style="width:420px"><h2 style="margin:0 0 8px 0">Game Over</h2><div style="color:var(--muted)">Your score: ${state.score}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="again">Play Again</button></div></div>`; document.body.appendChild(modal); modal.querySelector('#again').onclick=()=>{ modal.remove(); showStarters(); } }
+
+  // ===== Input =====
+  document.addEventListener('keydown', (e)=>{
+    if(!state.running) return; const k=e.key;
+    if(state.activeId){ const t = state.targets.find(x=>x.id===state.activeId); if(!t){ state.activeId=null; return; }
+      const expected=t.word.charAt(t.progress).toLowerCase();
+      if(expected===' ' && k===' '){ t.progress++; refreshTargetText(t); AudioSynth.correct(); updateActive(); e.preventDefault(); return; }
+      if(k===' ' && t.progress>=t.word.length){ // claim
+        // Score calculation
+        let pts = t.word.length*10;
+        if(TYPE_BEATS[t.card.type]){ const prey = state.targets.filter(x=>TYPE_BEATS[t.card.type].includes(x.card.type)); pts += Math.min(30, prey.length*10); }
+        ctx.addScore(pts);
+        if(typeof t.card.onDestroy==='function') t.card.onDestroy(ctx,t);
+        removeTarget(t,0);
+        // Check threshold
+        if(state.score>=state.target){ nextTarget(); }
+        updateActive(); return; }
+    }
+    if(k.length===1){ const ch=k.toLowerCase(); if(!state.activeId){ const cands = state.targets.filter(tt=>!tt.removing && tt.progress===0 && tt.word.charAt(0).toLowerCase()===ch); if(cands.length){ const chosen=pick(cands); state.activeId=chosen.id; chosen.el.classList.add('locked'); AudioSynth.spawn(); updateActive(); } }
+      if(state.activeId){ const t=state.targets.find(x=>x.id===state.activeId); if(!t){ state.activeId=null; return;} const expected=t.word.charAt(t.progress).toLowerCase(); if(expected===ch){ t.progress++; refreshTargetText(t); AudioSynth.correct(); } else { t.vx+=rand(-60,60); t.el.classList.add('nudge'); setTimeout(()=>t.el&&t.el.classList.remove('nudge'),180); AudioSynth.wrong(); } updateActive(); }
+    }
+  });
+
+  function updateActive(){ if(state.activeId){ const t=state.targets.find(x=>x.id===state.activeId); if(t){ let html=''; for(let i=0;i<t.word.length;i++){ const ch=t.word[i]===' ' ? '␣' : t.word[i]; html += i<t.progress ? `<span style="color:var(--success);font-weight:800">${ch}</span>` : `<span style="color:var(--muted)">${ch}</span>`; } activeWordEl.innerHTML=html; activeLenEl.textContent=String(t.word.length); } else { activeWordEl.textContent='—'; activeLenEl.textContent='0'; } } else { activeWordEl.textContent='—'; activeLenEl.textContent='0'; } }
+
+  // ===== Buttons =====
+  btnHow.onclick=()=>{ // non-transparent modal (clear, readable)
+    const modal=document.createElement('div'); modal.className='modal-overlay'; modal.innerHTML=`<div class="card" style="width:720px;max-width:96vw">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0">How to Play</h3>
+        <button class="btn ghost small" id="ok">Close</button>
+      </div>
+      <ol style="font-size:14px;color:var(--muted);padding-left:18px;margin-top:8px">
+        <li>Emojis float upward. If one escapes, you lose 1 ❤️ (max 3 hearts).</li>
+        <li>Type the <b>first letter</b> to lock a target. Keep typing until the word is complete, then press <b>Space</b> to destroy it.</li>
+        <li>Each emoji has effects. Some add score or hearts, some destroy specific <i>types</i> (Light↔Dark, Paper-Rock-Scissors, elements like Fire/Water/Electric/Wood, Air cycle, Cat→Mouse).</li>
+        <li>Reach the <b>Target</b> score (starts at 100) to gain <b>1 new emoji</b> from 3 choices. After each pick, next target becomes previous target plus a random fraction of itself. When you reach the target, you <b>level up</b> and your <b>score resets to 0</b> for the next target.</li>
+        <li>Deck button shows all cards you can spawn. 🧪 adds temporary cards until the next target.</li>
+        <li>🍀 increases the chance to see high-rarity choices when destroyed.</li>
+        <li>During card selection, all on-screen emojis are cleared with <b>no points</b> and the game is paused until you pick or skip.</li>
+      </ol>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn" id="ok2">OK</button></div></div>`; document.body.appendChild(modal);
+    modal.querySelector('#ok').onclick = modal.querySelector('#ok2').onclick = ()=>modal.remove();
+  };
+
+  btnDeck.onclick=showDeck; btnRestart.onclick=()=>{ clearArena(); stopLoops(); showStarters(); };
+
+  // ===== Init =====
+  showStarters();
+  arena.addEventListener('click',()=>arena.focus());
+
+  // Safari/Chrome mobile audio unlock
+  document.addEventListener('click',()=>{ try{ const A=window.AudioContext||window.webkitAudioContext; if(A){ const c=new A(); c.resume&&c.resume(); } }catch{} },{once:true});
+
+  </script>
+</body>
+</html>
